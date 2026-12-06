@@ -8,7 +8,7 @@
  *   3  | OPP_BACK_UP                   | Reverse 400 ms, check V4         | STEP 4
  *   4  | OPP_BYPASS_1 / EXIT_TURN      | Turn right 90 deg                | V4 shot or STEP 5
  *      | OPP_SHOT                      | If V4 found, shoot twice         | STEP 5
- *   5  | EXIT_SIDE                     | Forward 500 ms, check FB         | STEP 6
+ *   5  | EXIT_SIDE                     | Forward 550 ms, check FB         | STEP 6
  *   6  | EXIT_TURN_LEFT                | Turn left 90 deg                 | STEP 7
  *   7  | EXIT_FORWARD                  | Forward 700 ms, check FB         | FB=1 -> STEP 2
  *      |                               | Stop 200 ms, check FB again      | FB=0 -> STEP 8
@@ -197,17 +197,20 @@ void Opponent_StartBypassRetry(uint32_t now) {
     BypassNext(BYPASS_RETRY_RIGHT, now);
 }
 
-/* Map the bypass phase to its logged STEP number */
-int Opponent_BypassStageNumber(void) {
+/* Provide Navigation with the active maneuver using the existing BypassPhase enum.
+ * STEP 7 includes forward movement and a stopped FB confirmation; they
+ * share one externally visible phase so STEP 7 is logged only once.
+ * The public 12-STEP sequence remains documented in Navigation/Opponent logs.
+ */
+BypassPhase Opponent_BypassNavigationPhase(void) {
     switch (bypassPhase) {
-        case BYPASS_RIGHT: return 4;
-        case BYPASS_SIDE: return 5;
-        case BYPASS_LEFT: return 6;
-        case BYPASS_FORWARD: case BYPASS_RETRY_FORWARD:
-        case BYPASS_FORWARD_CONFIRM: case BYPASS_RETRY_FORWARD_CONFIRM: return 7;
-        case BYPASS_FINAL_LEFT: return 8;
-        case BYPASS_RETRY_RIGHT: return 12;
-        default: return 0;
+        case BYPASS_FORWARD:
+        case BYPASS_FORWARD_CONFIRM:
+        case BYPASS_RETRY_FORWARD:
+        case BYPASS_RETRY_FORWARD_CONFIRM:
+            return BYPASS_FORWARD;
+        default:
+            return bypassPhase;
     }
 }
 

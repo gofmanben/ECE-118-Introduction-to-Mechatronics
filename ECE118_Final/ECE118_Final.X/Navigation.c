@@ -45,7 +45,6 @@ static int opponentPending = 0; // FB arrived while a tower was firing
 
 // Keep only state not already available from bypassRetry or Opponent_GetStatus
 static int bypassRetry = 0;         // STEP 10-12 retry is active
-static int bypassStepReported = 0;  // Last logged STEP, avoids duplicate messages
 static int bypassSecondReached = 0; // STEP 9 reached, next FB is second-side contact
 static int bumpBeaconChecking; // Early bumper contact is awaiting V4 classification
 static int legacyShotExit; // Return through original exit manoeuvre after the shared opponent shot
@@ -69,6 +68,7 @@ static uint32_t stepSince = 0; // Start time of current mode
 static uint32_t lastRecoveryAt = 0; // Start of slower recovery search
 static uint32_t lastTurnExitAt = 0; // Time of last completed boundary pivot
 static uint8_t priority; // ES service priority
+static BypassPhase bypassStepReported = BYPASS_IDLE;  // Last logged STEP, avoids duplicate messages
 static RobotState state = FIND_TAPE; // Current global navigation mode
 
 /* Report whether the next tape is marked as a boundary */
@@ -317,7 +317,7 @@ static void Tick(uint32_t now) {
 
     // STEP 8 always completes its left turn before STEP 9.
     // Ignore bumper presses during this turn; do not start STEP 2 or STEP 10.
-    int step8Turning = state == OPP_BYPASS_2 && Opponent_BypassStageNumber() == 8;
+    int step8Turning = state == OPP_BYPASS_2 && Opponent_BypassNavigationPhase() == BYPASS_FINAL_LEFT;
 
     // A fresh bumper press starts a bypass except during STEP 8 or the post-scan shot.
     if (fb && !bumperWasPressed && state != OPP_BACK_UP && !step8Turning &&
@@ -393,7 +393,7 @@ static void Tick(uint32_t now) {
     // Optional FL guard at STEP 7; bypassTapeOff also disables this branch.
     if (!bypassTapeOff && !reverseDrive && tape[0] &&
             (state == OPP_BYPASS_1 || state == OPP_BYPASS_2 || state == OPP_BYPASS_3) &&
-            Opponent_BypassStageNumber() == 7) {
+            Opponent_BypassNavigationPhase() == BYPASS_FORWARD) {
         Motor_Stop();
         Logger_Send("OPPONENT BYPASS GUARD: FL=1 STEP 7 ABORT\r\n");
         bypassRetry = bypassSecondReached = 0;
@@ -512,23 +512,24 @@ static void Tick(uint32_t now) {
     }
 
     if (state == OPP_BYPASS_1 || state == OPP_BYPASS_2 || state == OPP_BYPASS_3) {
-        int step = Opponent_BypassStageNumber();
-        if (!postScanContact && step != 0 && step != bypassStepReported) {
+        BypassPhase step = Opponent_BypassNavigationPhase();
+        if (!postScanContact && step != BYPASS_IDLE && step != bypassStepReported) {
             switch (step) {
-                case 4: Logger_Send("STEP 4 STATE=OPP_BYPASS_1 ACTION=TURN RIGHT 90 deg\r\n"); break;
-                case 5: Logger_Send("STEP 5 STATE=OPP_BYPASS_1 ACTION=FORWARD 550 ms / CHECK FB\r\n"); break;
-                case 6: Logger_Send("STEP 6 STATE=OPP_BYPASS_1 ACTION=TURN LEFT 90 deg\r\n"); break;
-                case 7: Logger_Send(ENABLE_COMPETITION_MODE ?
+                case BYPASS_RIGHT: Logger_Send("STEP 4 STATE=OPP_BYPASS_1 ACTION=TURN RIGHT 90 deg\r\n"); break;
+                case BYPASS_SIDE: Logger_Send("STEP 5 STATE=OPP_BYPASS_1 ACTION=FORWARD 550 ms / CHECK FB\r\n"); break;
+                case BYPASS_LEFT: Logger_Send("STEP 6 STATE=OPP_BYPASS_1 ACTION=TURN LEFT 90 deg\r\n"); break;
+                case BYPASS_FORWARD: Logger_Send(ENABLE_COMPETITION_MODE ?
                         "STEP 7 STATE=OPP_BYPASS_1 ACTION=FORWARD 700 ms / CHECK FB / FL\r\n" :
                         "STEP 7 STATE=OPP_BYPASS_1 ACTION=FORWARD 700 ms / CHECK FB (TAPE OFF)\r\n"); break;
-                case 8: Logger_Send("STEP 8 STATE=OPP_BYPASS_2 ACTION=TURN LEFT 90 deg\r\n"); break;
-                case 12: Logger_Send("STEP 12 STATE=OPP_BYPASS_3 ACTION=TURN RIGHT 90 deg THEN OPP_BYPASS_2\r\n"); break;
+                case BYPASS_FINAL_LEFT: Logger_Send("STEP 8 STATE=OPP_BYPASS_2 ACTION=TURN LEFT 90 deg\r\n"); break;
+                case BYPASS_RETRY_RIGHT: Logger_Send("STEP 12 STATE=OPP_BYPASS_3 ACTION=TURN RIGHT 90 deg THEN OPP_BYPASS_2\r\n"); break;
+                default: break; // Other numbered stages are handled by Navigation itself.
             }
             bypassStepReported = step;
         }
         OpponentResult result = Opponent_BypassUpdate(now);
-        if (!ENABLE_COMPETITION_MODE && (beaconShotFromBackup || postScanContact) && step == 4 &&
-                Opponent_BypassStageNumber() == 5) {
+        if (!ENABLE_COMPETITION_MODE && (beaconShotFromBackup || postScanContact) && step == BYPASS_RIGHT &&
+                Opponent_BypassNavigationPhase() == BYPASS_SIDE) {
             // Pause STEP 5 until the V4 shot is finished.
             Motor_Stop();
             beaconShotServoStarted = 0;
@@ -540,7 +541,7 @@ static void Tick(uint32_t now) {
             return;
         }
         // STEP 8 starts only after 700 ms forward and 200 ms stopped FB check.
-        if (step == 7 && Opponent_BypassStageNumber() == 8)
+        if (step == BYPASS_FORWARD && Opponent_BypassNavigationPhase() == BYPASS_FINAL_LEFT)
             Logger_Send("STEP 7 COMPLETE: 200 ms FB=0, ADVANCE TO STEP 8\r\n");
         if (result == OPP_FINISHED) {
             Opponent_BypassCancel();
@@ -557,10 +558,10 @@ static void Tick(uint32_t now) {
         } else if (result == OPP_NOT_FOUND) {
             Opponent_BypassCancel();
             SetState(FIND_TAPE, now);
-        } else if (Opponent_BypassStageNumber() == 8 ||
-                (Opponent_BypassStageNumber() == 7 && bypassRetry)) {
+        } else if (Opponent_BypassNavigationPhase() == BYPASS_FINAL_LEFT ||
+                (Opponent_BypassNavigationPhase() == BYPASS_FORWARD && bypassRetry)) {
             SetState(OPP_BYPASS_2, now);
-        } else if (Opponent_BypassStageNumber() == 12) {
+        } else if (Opponent_BypassNavigationPhase() == BYPASS_RETRY_RIGHT) {
             SetState(OPP_BYPASS_3, now);
         } else {
             SetState(OPP_BYPASS_1, now);
@@ -606,7 +607,7 @@ static void Tick(uint32_t now) {
                     // Resume STEP 5 with a fresh 550-ms timer, without another turn.
                     beaconShotFromBackup = 0;
                     bypassRetry = 0;
-                    bypassStepReported = 4;
+                    bypassStepReported = BYPASS_RIGHT;
                     Opponent_ResumeBypassSide(now);
                     SetState(OPP_BYPASS_1, now);
                     Logger_Send("OPPONENT SHOT COMPLETE: RESUME STEP 5 FORWARD\r\n");

@@ -51,20 +51,20 @@ The 12-step sequence, based on the reference table in `Opponent.c`, is:
 
 | Step | State / phase | Operation | Next |
 |---:|---|---|---|
-| 1 | `FIND_TAPE` / `FOLLOW_TAPE` | Locate or follow tape | `FB=1` → 2 |
-| 2 | `OPP_BYPASS_1` | Begin first bypass | 3 |
-| 3 | `OPP_BACK_UP` | Reverse **400 ms**; check analog beacon input `V4` where enabled | 4 |
-| 4 | `OPP_BYPASS_1 / EXIT_TURN` | Turn **right ~90°** | Optional `OPP_SHOT` on verified `V4` in normal mode; otherwise 5 |
-| 5 | `EXIT_SIDE` | Drive forward; check `FB` | 6 |
-| 6 | `EXIT_TURN_LEFT` | Turn **left ~90°** | 7 |
-| 7 | `EXIT_FORWARD` | Forward **700 ms**, then stop and check `FB` for **200 ms** | `FB=1` → 2; clear → 8 |
-| 8 | `OPP_BYPASS_2 / EXIT_FINAL_LEFT` | Turn **left ~90°**, ignore `FB` while completing the turn | 9 |
-| 9 | `FIND_TAPE` | Restore tape search and await next contact | `FB=1` → 10 |
-| 10 | `OPP_BYPASS_2` | Start second-side bypass | 11 |
-| 11 | `OPP_BACK_UP` | Reverse **400 ms** | 12 |
-| 12 | `OPP_BYPASS_3 / EXIT_RETRY_RIGHT` | Turn **right ~90°** to retry | 7 |
+| 1 | `FIND_TAPE` / `FOLLOW_TAPE` | Locate or follow tape | `FB=1` → Step 2 |
+| 2 | `OPP_BYPASS_1` | Begin first bypass | Step 3 |
+| 3 | `OPP_BACK_UP` | Reverse **400 ms**; check analog beacon input `V4` where enabled | Step 4 |
+| 4 | `OPP_BYPASS_1 / EXIT_TURN` | Turn **right ~90°** | Optional `OPP_SHOT` on verified `V4` in normal mode; otherwise Step 5 |
+| 5 | `EXIT_SIDE` | Drive forward **550 ms**; check `FB` | Step 6 |
+| 6 | `EXIT_TURN_LEFT` | Turn **left ~90°** | Step 7 |
+| 7 | `EXIT_FORWARD` | Forward **700 ms**, then stop and check `FB` for **200 ms** | `FB=1` → Step 2; clear → Step 8 |
+| 8 | `OPP_BYPASS_2 / EXIT_FINAL_LEFT` | Turn **left ~90°**, ignore `FB` while completing the turn | Step 9 |
+| 9 | `FIND_TAPE` | Restore tape search and await next contact | `FB=1` → Step 10 |
+| 10 | `OPP_BYPASS_2` | Start second-side bypass | Step 11 |
+| 11 | `OPP_BACK_UP` | Reverse **400 ms** | Step 12 |
+| 12 | `OPP_BYPASS_3 / EXIT_RETRY_RIGHT` | Turn **right ~90°** to retry | Step 7 |
 
-**Timing note:** the header comment in `Opponent.c` describes STEP 5 as **500 ms**, while the compiled configuration in `Opponent.h` sets `OPP_BYPASS_SIDE_MS` to **550 ms** and the `Navigation.c` step log also reports **550 ms**. **550 ms is the current configured STEP 5 duration**. The turn target is a nominal 90°; the code uses measured yaw when available and has timing estimates/fallbacks (see `Opponent.h`). These timings are shared by both competition robots.
+**STEP 5 timing:** `OPP_BYPASS_SIDE_MS` in `Opponent.h` is **550 ms**, matching the reference table in `Opponent.c` and the STEP 5 log in `Navigation.c`. The turn target is nominally 90°; measured yaw is used when available, with timed fallbacks defined in `Opponent.h`. Both competition robots use the same timing configuration.
 
 **Bypass behavior and sensor gating**
 
@@ -93,16 +93,39 @@ The original project identifies towers by track wire and judges actual balls thr
 
 In other words, **navigation and avoidance do not end the mission**: after navigating the course and handling opponent encounters, the robot continues with tower targets and the beacon objective according to the selected mode.
 
-## Two robots: identical logic, synchronized time, independent state
+## Sensor configuration and competition mode: `ES_Configure.h`
 
-`Simulator/competition.py` creates two `RobotController` objects, one for `/Robot1` and one for `/Robot2`:
+The robot's hardware/sensor feature switches are defined in `ECE118_Final.X/ES_Configure.h`:
 
-- Both load builds of the **same C source files** (`Navigation.c`, `Opponent.c`, `TapeSensor.c`, `BeaconDetector.c`, and `Tower.c`).
-- The launch batch file builds `sim_robot1.dll` with `-DENABLE_COMPETITION_MODE=1` and copies the same binary to `sim_robot2.dll`.
-- Each DLL is loaded separately to provide **independent C static variables**, bypass phases, detector history, tower counters, and states. This is *identical behavior logic*, not a shared mind or predetermined identical trajectory.
-- Every simulation step provides **the same simulation timestamp** to both controllers, while each receives **its own** camera, bumper, heading, and beacon readings. It then computes its own PWM motor outputs.
-- `RUN_SECONDS = 120.0` sets a **120-second simulated round**. Pressing **Space** pauses/resumes both robots together. If either controller reaches its finishing condition first, the simulator declares that robot the winner; simultaneous completion is a draw.
-- The simulation accepts an existing `RobotsCompetition.simscene.xml` with `/Robot1` and `/Robot2`, or can duplicate a single `/Robot` model when auto-create is enabled.
+```c
+#define ENABLE_FRONT_SENSORS  1     // Enable FL, FM, FR tape sensors for line following
+#define ENABLE_BACK_SENSORS   1     // Enable RL, RM, RR tape sensors for line following
+#define ENABLE_TOP_SENSOR     1     // Enable TOP sensor for banner detection and shooting
+#define ENABLE_BUMPER         1     // Enable front bumper (FB) detection
+#define TOP_DETECTED_LEVEL    0     // Raw TOP pin level when the sensor sees a banner
+
+/* Competition mode:
+ * 0: Preserve normal behavior: ignore the cross tape on the small testing
+ *    field and ignore tape sensors during bypass STEP 2-8/10-12;
+ *    after both towers, find Beacon, verify contact, shoot twice, then DONE.
+ * 1: Keep tape protection during bypass. Shoot exactly once after the first
+ *    non-Beacon bumper collision, then continue tower navigation. After two
+ *    towers find /Beacon using V4 + Forward ray, touch it and enter DONE
+ *    without firing at Beacon. Later non-Beacon collisions do not fire.
+ */
+#ifndef ENABLE_COMPETITION_MODE
+#define ENABLE_COMPETITION_MODE 0 // 0: original behavior; 1: one non-Beacon shot, Beacon touch wins
+#endif
+```
+
+`Simulator/competition.bat` compiles the simulator controller using the GCC command-line flag:
+```bash
+-DENABLE_COMPETITION_MODE=1
+```
+As a result, running `competition.bat` enables **competition mode (`ENABLE_COMPETITION_MODE=1`)**, even though the default value in `ES_Configure.h` is **0**.
+The `#ifndef ENABLE_COMPETITION_MODE` directive applies the default value only if the macro has **not** already been defined during compilation.
+
+**No manual changes to `ES_Configure.h` are required to enable competition mode.**
 
 ## Running the competition on Windows
 

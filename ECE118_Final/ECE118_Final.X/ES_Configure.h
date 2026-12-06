@@ -12,8 +12,9 @@
 #define TOP_DETECTED_LEVEL    0     // Raw TOP pin level when the sensor sees a banner
 
 /* Competition mode:
- * 0: Preserve normal behavior: ignore tape during bypass STEP 2-8/10-12;
- *    after both towers find Beacon, verify contact, shoot twice, then DONE.
+ * 0: Preserve normal behavior: ignore the cross tape on the small testing
+ *    field and ignore tape sensors during bypass STEP 2-8/10-12;
+ *    after both towers, find Beacon, verify contact, shoot twice, then DONE.
  * 1: Keep tape protection during bypass. Shoot exactly once after the first
  *    non-Beacon bumper collision, then continue tower navigation. After two
  *    towers find /Beacon using V4 + Forward ray, touch it and enter DONE

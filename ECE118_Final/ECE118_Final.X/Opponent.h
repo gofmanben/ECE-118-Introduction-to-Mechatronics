@@ -158,8 +158,10 @@ void Opponent_ResumeBypassSide(uint32_t now);
 /* Advance the timed bypass phases and report whether the sequence is complete. */
 OpponentResult Opponent_BypassUpdate(uint32_t now);
 
-/* Return the numbered bypass step used in diagnostic logging. */
-int Opponent_BypassStageNumber(void);
+/* Return the current bypass maneuver as a BypassPhase.
+ * Forward and confirmation/retry-forward phases all report BYPASS_FORWARD
+ * to keep Navigation independent of the internal confirmation subphases. */
+BypassPhase Opponent_BypassNavigationPhase(void);
 
 /* Cancel the active bypass and reset its phase tracking. */
 void Opponent_BypassCancel(void);
