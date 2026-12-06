@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ns0:project xmlns:ns0="http://www.netbeans.org/ns/project/1" xmlns:ns1="http://www.netbeans.org/ns/make-project/1">
+    <ns0:type>com.microchip.mplab.nbide.embedded.makeproject</ns0:type>
+    <ns0:configuration>
+        <ns1:data>
+            <ns1:name>ECE118_Final</ns1:name>
+            <ns1:creation-uuid>ffcbaac0-1200-4f4d-b7e9-7ab5afab0b9e</ns1:creation-uuid>
+            <ns1:make-project-type>0</ns1:make-project-type>
+            <ns1:sourceEncoding>ISO-8859-1</ns1:sourceEncoding>
+            <ns1:make-dep-projects/>
+            <ns1:sourceRootList>
+                <ns1:sourceRootElem>C:\ECE118</ns1:sourceRootElem>
+            </ns1:sourceRootList>
+            <ns1:confList>
+                <ns1:confElem>
+                    <ns1:name>default</ns1:name>
+                    <ns1:type>2</ns1:type>
+                </ns1:confElem>
+            </ns1:confList>
+            <ns1:formatting>
+                <ns1:project-formatting-style>false</ns1:project-formatting-style>
+            </ns1:formatting>
+            <sourceEncoding xmlns="http://www.netbeans.org/ns/make-project/1">ISO-8859-1</sourceEncoding>
+            <make-dep-projects xmlns="http://www.netbeans.org/ns/make-project/1"/>
+            <sourceRootList xmlns="http://www.netbeans.org/ns/make-project/1">
+                <sourceRootElem>C:\ECE118</sourceRootElem>
+            </sourceRootList>
+            <confList xmlns="http://www.netbeans.org/ns/make-project/1">
+                <confElem>
+                    <name>default</name>
+                    <type>2</type>
+                </confElem>
+            </confList>
+            <formatting xmlns="http://www.netbeans.org/ns/make-project/1">
+                <project-formatting-style>false</project-formatting-style>
+            </formatting>
+        </ns1:data>
+    </ns0:configuration>
+</ns0:project>
